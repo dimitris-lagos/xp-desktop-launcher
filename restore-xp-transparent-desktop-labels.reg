@@ -1,0 +1,14 @@
+Windows Registry Editor Version 5.00
+
+; Restores the XP setting behind:
+; System Properties -> Advanced -> Performance -> Settings ->
+; "Use drop shadows for icon labels on the desktop"
+;
+; If desktop icon labels are still blue after importing this, disable
+; Active Desktop web items:
+; Display Properties -> Desktop -> Customize Desktop -> Web ->
+; uncheck all web pages and uncheck "Lock desktop items".
+
+[HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced]
+"ListviewShadow"=dword:00000001
+

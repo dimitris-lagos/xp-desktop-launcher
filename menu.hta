@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Desktop Menu</title>
+    <hta:application
+        id="desktopMenuApp"
+        applicationname="Desktop Menu"
+        border="none"
+        caption="no"
+        showintaskbar="yes"
+        singleinstance="yes"
+        sysmenu="no"
+        scroll="no"
+        maximizebutton="no"
+        minimizebutton="no"
+        windowstate="maximize"
+    />
+    <style type="text/css">
+        html, body {
+            margin: 0;
+            padding: 0;
+            background: transparent;
+            font-family: Tahoma, Arial, sans-serif;
+            font-size: 11px;
+            color: #ffffff;
+        }
+
+        #desktopMenu {
+            padding: 10px;
+        }
+
+        .category {
+            position: relative;
+            float: left;
+            width: 112px;
+            height: 132px;
+            margin: 6px;
+            text-align: center;
+            cursor: default;
+        }
+
+        .categoryIcon {
+            width: 96px;
+            height: 96px;
+            border: 0;
+        }
+
+        .categoryLabel {
+            padding-top: 3px;
+            color: #ffffff;
+            text-shadow: #000000 1px 1px 2px;
+        }
+
+        .dropdown {
+            display: none;
+            position: absolute;
+            left: 4px;
+            top: 118px;
+            width: 210px;
+            max-height: 280px;
+            overflow: auto;
+            padding: 4px;
+            background: #ffffe1;
+            border: 1px solid #808080;
+            color: #000000;
+            text-align: left;
+            z-index: 1000;
+        }
+
+        .entry {
+            height: 26px;
+            line-height: 26px;
+            padding: 0 6px 0 4px;
+            white-space: nowrap;
+            overflow: hidden;
+            cursor: default;
+        }
+
+        .entryIcon {
+            width: 20px;
+            height: 20px;
+            border: 0;
+            margin: 3px 6px 0 0;
+            vertical-align: top;
+        }
+
+        .entryText {
+            line-height: 26px;
+            vertical-align: top;
+        }
+
+        .entryHover {
+            background: #316ac5;
+            color: #ffffff;
+        }
+
+        .message {
+            padding: 4px 6px;
+            color: #666666;
+        }
+    </style>
+</head>
+<body>
+    <div id="desktopMenu">
+        <div class="category" id="catGames">
+            <img class="categoryIcon" src="icons/games-icon.png" alt="Games">
+            <div class="categoryLabel">Games</div>
+            <div class="dropdown" id="dropGames"></div>
+        </div>
+
+        <div class="category" id="catTools">
+            <img class="categoryIcon" src="icons/tools-icon.png" alt="System Tools">
+            <div class="categoryLabel">System Tools</div>
+            <div class="dropdown" id="dropTools"></div>
+        </div>
+
+        <div class="category" id="catBrowsers">
+            <img class="categoryIcon" src="icons/browsers-icon.png" alt="Browsers">
+            <div class="categoryLabel">Browsers</div>
+            <div class="dropdown" id="dropBrowsers"></div>
+        </div>
+
+        <div class="category" id="catApps">
+            <img class="categoryIcon" src="icons/apps-icon.png" alt="Apps">
+            <div class="categoryLabel">Apps</div>
+            <div class="dropdown" id="dropApps"></div>
+        </div>
+
+        <div class="category" id="catUtilities">
+            <img class="categoryIcon" src="icons/utilities-icon.png" alt="Utilities">
+            <div class="categoryLabel">Utilities</div>
+            <div class="dropdown" id="dropUtilities"></div>
+        </div>
+    </div>
+
+    <script type="text/javascript">
+        var shell = null;
+        var fso = null;
+
+        function initActiveX() {
+            if (shell && fso) {
+                return true;
+            }
+
+            try {
+                shell = new ActiveXObject("WScript.Shell");
+                fso = new ActiveXObject("Scripting.FileSystemObject");
+                return true;
+            } catch (e) {
+                return false;
+            }
+        }
+
+        function setMessage(dropdown, text) {
+            dropdown.innerHTML = '<div class="message">' + text + '</div>';
+        }
+
+        function cleanName(name) {
+            if (name.length > 4 && name.substr(name.length - 4).toLowerCase() == ".lnk") {
+                return name.substr(0, name.length - 4);
+            }
+            return name;
+        }
+
+        function htmlEncode(text) {
+            return String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+        }
+
+        function isShortcutName(name) {
+            return name.length > 4 && name.substr(name.length - 4).toLowerCase() == ".lnk";
+        }
+
+        function getPageFolder() {
+            var path = unescape(location.pathname);
+
+            if (path.charAt(0) == "/" && path.charAt(2) == ":") {
+                path = path.substr(1);
+            }
+
+            path = path.replace(/\//g, "\\");
+            return fso.GetParentFolderName(path);
+        }
+
+        function readSetting(name) {
+            var settingsPath = getPageFolder() + "\\settings.conf";
+            var file;
+            var line;
+            var equalsAt;
+            var key;
+
+            if (!fso.FileExists(settingsPath)) {
+                return "";
+            }
+
+            try {
+                file = fso.OpenTextFile(settingsPath, 1, false);
+                while (!file.AtEndOfStream) {
+                    line = file.ReadLine();
+                    equalsAt = line.indexOf("=");
+
+                    if (equalsAt <= 0) {
+                        continue;
+                    }
+
+                    key = line.substr(0, equalsAt).replace(/^\s+|\s+$/g, "").toLowerCase();
+                    if (key == name.toLowerCase()) {
+                        line = line.substr(equalsAt + 1).replace(/^\s+|\s+$/g, "");
+                        file.Close();
+                        return line;
+                    }
+                }
+                file.Close();
+            } catch (e) {
+            }
+
+            return "";
+        }
+
+        function getFoldersBasePath() {
+            var configured = readSetting("folders_path");
+
+            if (configured) {
+                return configured;
+            }
+
+            return getPageFolder();
+        }
+
+        function getDefaultIconPath() {
+            var iconPath = getPageFolder() + "\\icons\\$i.ico";
+
+            if (fso.FileExists(iconPath)) {
+                return iconPath;
+            }
+
+            return "";
+        }
+
+        function iconFileFromLocation(iconLocation) {
+            var iconPath;
+
+            if (!iconLocation) {
+                return "";
+            }
+
+            iconPath = iconLocation.split(",")[0];
+            iconPath = iconPath.replace(/^"/, "").replace(/"$/, "");
+
+            if (iconPath && fso.FileExists(iconPath)) {
+                return iconPath;
+            }
+
+            return "";
+        }
+
+        function makeSafeFileName(text) {
+            return text.replace(/[\\\/:\*\?"<>\|]/g, "_");
+        }
+
+        function extractIcon(targetPath) {
+            var cacheFolder;
+            var icoPath;
+            var psPath;
+            var script;
+
+            try {
+                cacheFolder = getPageFolder() + "\\icon-cache";
+
+                if (!fso.FolderExists(cacheFolder)) {
+                    fso.CreateFolder(cacheFolder);
+                }
+
+                icoPath = cacheFolder + "\\" + makeSafeFileName(fso.GetBaseName(targetPath)) + ".ico";
+
+                if (fso.FileExists(icoPath)) {
+                    return icoPath;
+                }
+
+                psPath = cacheFolder + "\\extract-icon.ps1";
+                script =
+                    "[Reflection.Assembly]::LoadWithPartialName('System.Drawing') | Out-Null\r\n" +
+                    "$targetPath = '" + targetPath.replace(/'/g, "''") + "'\r\n" +
+                    "$icoPath = '" + icoPath.replace(/'/g, "''") + "'\r\n" +
+                    "$icon = [System.Drawing.Icon]::ExtractAssociatedIcon($targetPath)\r\n" +
+                    "if ($icon -ne $null) {\r\n" +
+                    "  $fs = New-Object System.IO.FileStream($icoPath, [System.IO.FileMode]::Create)\r\n" +
+                    "  $icon.Save($fs)\r\n" +
+                    "  $fs.Close()\r\n" +
+                    "  $icon.Dispose()\r\n" +
+                    "}\r\n";
+
+                var file = fso.CreateTextFile(psPath, true);
+                file.Write(script);
+                file.Close();
+
+                shell.Run('powershell.exe -NoProfile -ExecutionPolicy Bypass -File "' + psPath + '"', 0, true);
+
+                if (fso.FileExists(icoPath)) {
+                    return icoPath;
+                }
+            } catch (e) {
+            }
+
+            return "";
+        }
+
+        function getEntryIcon(file) {
+            var shortcut;
+            var iconPath;
+
+            if (isShortcutName(file.Name)) {
+                try {
+                    shortcut = shell.CreateShortcut(file.Path);
+                    iconPath = iconFileFromLocation(shortcut.IconLocation);
+
+                    if (iconPath) {
+                        return iconPath;
+                    }
+
+                    if (shortcut.TargetPath && fso.FileExists(shortcut.TargetPath)) {
+                        iconPath = extractIcon(shortcut.TargetPath);
+
+                        if (iconPath) {
+                            return iconPath;
+                        }
+                    }
+                } catch (e) {
+                }
+            } else if (fso.FileExists(file.Path)) {
+                iconPath = extractIcon(file.Path);
+
+                if (iconPath) {
+                    return iconPath;
+                }
+            }
+
+            return getDefaultIconPath();
+        }
+
+        function addEntry(dropdown, name, path, iconPath) {
+            var entry = document.createElement("div");
+            entry.className = "entry";
+            entry.title = path;
+            entry.innerHTML = '<img class="entryIcon" src="' + htmlEncode(iconPath) + '" alt="">' +
+                '<span class="entryText">' + htmlEncode(cleanName(name)) + '</span>';
+
+            entry.onmouseover = function () {
+                this.className = "entry entryHover";
+            };
+
+            entry.onmouseout = function () {
+                this.className = "entry";
+            };
+
+            entry.onclick = function () {
+                shell.Run('"' + path + '"', 1, false);
+            };
+
+            dropdown.appendChild(entry);
+        }
+
+        function loadFolder(folderName, dropdown) {
+            dropdown.innerHTML = "";
+
+            if (!initActiveX()) {
+                setMessage(dropdown, "ActiveX is disabled");
+                return;
+            }
+
+            try {
+                var folderPath = getFoldersBasePath() + "\\" + folderName;
+
+                if (!fso.FolderExists(folderPath)) {
+                    setMessage(dropdown, "Folder not found: " + folderPath);
+                    return;
+                }
+
+                var folder = fso.GetFolder(folderPath);
+                var count = 0;
+                var files = new Enumerator(folder.Files);
+
+                for (; !files.atEnd(); files.moveNext()) {
+                    var file = files.item();
+
+                    if (isShortcutName(file.Name)) {
+                        addEntry(dropdown, file.Name, file.Path, getEntryIcon(file));
+                        count++;
+                    }
+                }
+
+                if (count === 0) {
+                    setMessage(dropdown, "No shortcuts");
+                }
+            } catch (e) {
+                setMessage(dropdown, "Could not read folder");
+            }
+        }
+
+        function bindCategory(categoryId, dropdownId, folderName) {
+            var category = document.getElementById(categoryId);
+            var dropdown = document.getElementById(dropdownId);
+
+            category.onmouseenter = function () {
+                loadFolder(folderName, dropdown);
+                dropdown.style.display = "block";
+            };
+
+            category.onmouseleave = function () {
+                dropdown.style.display = "none";
+            };
+        }
+
+        bindCategory("catGames", "dropGames", "Games");
+        bindCategory("catTools", "dropTools", "System Tools");
+        bindCategory("catBrowsers", "dropBrowsers", "Browsers");
+        bindCategory("catApps", "dropApps", "Apps");
+        bindCategory("catUtilities", "dropUtilities", "Utilities");
+    </script>
+</body>
+</html>
