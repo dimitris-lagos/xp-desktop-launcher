@@ -362,7 +362,7 @@ def list_shortcuts(category_name):
     return entries
 
 
-def resolve_shortcut_target(path):
+def resolve_shortcut(path):
     try:
         shortcut = pythoncom.CoCreateInstance(
             shell.CLSID_ShellLink,
@@ -373,32 +373,53 @@ def resolve_shortcut_target(path):
         persist_file = shortcut.QueryInterface(pythoncom.IID_IPersistFile)
         persist_file.Load(path)
         target = shortcut.GetPath(shell.SLGP_UNCPRIORITY)[0]
-        return target
+        arguments = shortcut.GetArguments()
+        working_directory = shortcut.GetWorkingDirectory()
+        return target, arguments, working_directory
     except Exception:
         log_exception("resolve shortcut failed path=%s" % path)
-        return ""
+        return "", "", ""
+
+
+def resolve_shortcut_target(path):
+    return resolve_shortcut(path)[0]
 
 
 def launch_shortcut(path):
     try:
         log("launch requested path=%s" % path)
 
-        # If the path is a .lnk, try to resolve to the real target. If resolution
-        # fails, fall back to the original path.
-        target = None
+        # Preserve all launch metadata from the .lnk. In particular, games often
+        # load config files relative to their working directory (the shortcut's
+        # "Start in" value), not relative to the executable path.
+        target = ""
+        arguments = ""
+        working_directory = ""
         try:
-            target = resolve_shortcut_target(path)
+            target, arguments, working_directory = resolve_shortcut(path)
         except Exception:
             log_exception("shortcut resolve attempt failed for %s" % path)
 
         if not target:
             target = path
+        elif not working_directory:
+            # Explorer effectively gives ordinary shortcuts a useful default.
+            # ShellExecute otherwise inherits our app directory, which makes a
+            # game look for files such as config.txt beside this launcher.
+            working_directory = os.path.dirname(target)
 
-        log("launch resolved target=%s" % target)
+        log("launch resolved target=%s working_directory=%s" % (target, working_directory))
 
         # Call ShellExecute with the resolved target (do NOT add extra quotes;
         # ShellExecute accepts spaces in paths).
-        result = win32api.ShellExecute(0, "open", target, None, None, win32con.SW_SHOWNORMAL)
+        result = win32api.ShellExecute(
+            0,
+            "open",
+            target,
+            arguments or None,
+            working_directory or None,
+            win32con.SW_SHOWNORMAL,
+        )
         try:
             log("ShellExecute result=%s" % str(result))
             if isinstance(result, int) and result <= 32:

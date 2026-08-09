@@ -353,6 +353,19 @@
             };
 
             entry.onclick = function () {
+                var shortcut;
+                var workingDirectory;
+
+                try {
+                    shortcut = shell.CreateShortcut(path);
+                    workingDirectory = shortcut.WorkingDirectory || fso.GetParentFolderName(shortcut.TargetPath);
+
+                    if (workingDirectory) {
+                        shell.CurrentDirectory = workingDirectory;
+                    }
+                } catch (e) {
+                }
+
                 shell.Run('"' + path + '"', 1, false);
             };
 

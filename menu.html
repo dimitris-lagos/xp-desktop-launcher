@@ -773,15 +773,17 @@
         /* Read shortcut launch metadata while preserving the .lnk fallback path. */
         function getLaunchInfo(file) {
             var shortcut;
+            var workingDirectory;
 
             try {
                 shortcut = shell.CreateShortcut(file.Path);
 
                 if (shortcut.TargetPath) {
+                    workingDirectory = shortcut.WorkingDirectory || fso.GetParentFolderName(shortcut.TargetPath);
                     return {
                         path: shortcut.TargetPath,
                         arguments: shortcut.Arguments || "",
-                        workingDirectory: shortcut.WorkingDirectory || "",
+                        workingDirectory: workingDirectory,
                         fallbackPath: file.Path
                     };
                 }
@@ -807,6 +809,9 @@
 
             /* Opening the .lnk itself is closest to how Explorer launches shortcuts. */
             try {
+                if (launchInfo.workingDirectory) {
+                    shell.CurrentDirectory = launchInfo.workingDirectory;
+                }
                 shell.Run('"' + launchInfo.fallbackPath + '"', 1, false);
                 return true;
             } catch (shortcutRun) {
@@ -821,7 +826,7 @@
                 }
 
                 try {
-                    shell.CurrentDirectory = launchInfo.workingDirectory || getPageFolder();
+                    shell.CurrentDirectory = launchInfo.workingDirectory;
                     shell.Run(command, 1, false);
                     return true;
                 } catch (targetRun) {
@@ -831,7 +836,7 @@
             /* ShellExecute fallback for hosts where WScript.Run is restricted. */
             try {
                 if (shellApp) {
-                    shellApp.ShellExecute(launchInfo.fallbackPath, "", "", "open", 1);
+                    shellApp.ShellExecute(launchInfo.fallbackPath, "", launchInfo.workingDirectory, "open", 1);
                     return true;
                 }
             } catch (shellExecuteShortcut) {
